@@ -26,7 +26,7 @@ class LibraryAppGUI(tk.Tk):
         search_frame = ttk.Frame(self)
         search_frame.pack(fill="x", padx=10, pady=5)
 
-        ttk.Label(search_frame, text="Search:").pack(side="left")
+        ttk.Label(search_frame, text="Search Title/Author/Rating:").pack(side="left")
         self.search_var = tk.StringVar()
         search_entry = ttk.Entry(search_frame, textvariable=self.search_var)
         search_entry.pack(side="left", fill="x", expand=True, padx=5)
@@ -38,12 +38,12 @@ class LibraryAppGUI(tk.Tk):
         tree_frame = ttk.Frame(self)
         tree_frame.pack(fill="both", expand=True, padx=10, pady=(0, 5))
 
-        columns = ("title", "creator", "media", "year", "status")
+        columns = ("title", "media", "details", "year", "status")
         self.tree = ttk.Treeview(tree_frame, columns=columns, show="headings")
         headers = [
             ("title", "Title"),
-            ("creator", "Author / Director"),
             ("media", "Type"),
+            ("details", "Details"),
             ("year", "Year"),
             ("status", "Status"),
         ]
@@ -82,18 +82,19 @@ class LibraryAppGUI(tk.Tk):
         ).grid(row=0, column=1, sticky="ew", padx=5, pady=2)
 
         self.title_var = tk.StringVar()
-        self.creator_var = tk.StringVar()
+        self.author_var = tk.StringVar()
         self.year_var = tk.StringVar()
         self.pages_var = tk.StringVar()
         self.duration_var = tk.StringVar()
+        self.rating_var = tk.StringVar()
 
         ttk.Label(form_frame, text="Title").grid(row=1, column=0, sticky="w")
         ttk.Entry(form_frame, textvariable=self.title_var).grid(
             row=1, column=1, sticky="ew", padx=5, pady=2
         )
 
-        ttk.Label(form_frame, text="Author / Director").grid(row=2, column=0, sticky="w")
-        ttk.Entry(form_frame, textvariable=self.creator_var).grid(
+        ttk.Label(form_frame, text="Author (Books)").grid(row=2, column=0, sticky="w")
+        ttk.Entry(form_frame, textvariable=self.author_var).grid(
             row=2, column=1, sticky="ew", padx=5, pady=2
         )
 
@@ -112,8 +113,13 @@ class LibraryAppGUI(tk.Tk):
             row=5, column=1, sticky="ew", padx=5, pady=2
         )
 
+        ttk.Label(form_frame, text="Rating (DVDs)").grid(row=6, column=0, sticky="w")
+        ttk.Entry(form_frame, textvariable=self.rating_var).grid(
+            row=6, column=1, sticky="ew", padx=5, pady=2
+        )
+
         ttk.Button(form_frame, text="Add Item", command=self._handle_add_item).grid(
-            row=6, column=0, columnspan=2, pady=5
+            row=7, column=0, columnspan=2, pady=5
         )
 
         form_frame.columnconfigure(1, weight=1)
@@ -127,16 +133,17 @@ class LibraryAppGUI(tk.Tk):
             self.tree.delete(row)
         query = self.search_var.get()
         for item in self.catalog.search(query):
+            details = self._details_for(item)
             status = (
-                f"Out to {item.checked_out_by} (due {item.due_date})"
-                if item.checked_out_by
+                f"Out to {item.borrower} (due {item.due_date})"
+                if item.is_checked_out
                 else "Available"
             )
             self.tree.insert(
                 "",
                 "end",
-                iid=item.item_id,
-                values=(item.title, item.creator, item.media_type, item.year, status),
+                iid=item.id,
+                values=(item.title, item.kind, details, item.year, status),
             )
 
     def _selected_item_id(self) -> str | None:
@@ -183,24 +190,40 @@ class LibraryAppGUI(tk.Tk):
             return
 
         media_type = self.media_type_var.get()
-        common_kwargs = {
-            "title": self.title_var.get().strip(),
-            "creator": self.creator_var.get().strip(),
-            "year": year,
-        }
-        if not all(common_kwargs.values()):
-            messagebox.showerror("Validation error", "Fill in title, creator, and year.")
+        title = self.title_var.get().strip()
+        if not title:
+            messagebox.showerror("Validation error", "Title is required.")
+            return
+
+        if not self.author_var.get().strip() and media_type == "Book":
+            messagebox.showerror("Validation error", "Author is required for books.")
             return
 
         try:
             if media_type == "Book":
                 pages = int(self.pages_var.get() or 0)
-                self.catalog.add_book(pages=pages, **common_kwargs)
+                self.catalog.add_book(
+                    title=title,
+                    author=self.author_var.get().strip(),
+                    pages=pages,
+                    year=year,
+                )
             else:
                 duration = int(self.duration_var.get() or 0)
-                self.catalog.add_dvd(duration_minutes=duration, **common_kwargs)
+                rating = self.rating_var.get().strip()
+                if not rating:
+                    messagebox.showerror("Validation error", "Rating is required for DVDs.")
+                    return
+                self.catalog.add_dvd(
+                    title=title,
+                    duration_minutes=duration,
+                    rating=rating,
+                    year=year,
+                )
         except ValueError:
-            messagebox.showerror("Validation error", "Pages and duration must be numbers.")
+            messagebox.showerror(
+                "Validation error", "Pages, duration, and year must be numbers."
+            )
             return
 
         self._clear_form()
@@ -208,7 +231,15 @@ class LibraryAppGUI(tk.Tk):
 
     def _clear_form(self) -> None:
         self.title_var.set("")
-        self.creator_var.set("")
+        self.author_var.set("")
         self.year_var.set("")
         self.pages_var.set("")
         self.duration_var.set("")
+        self.rating_var.set("")
+
+    def _details_for(self, item) -> str:
+        if item.kind == "Book":
+            return f"Author: {getattr(item, 'author', '')} • {getattr(item, 'pages', 0)} pages"
+        if item.kind == "DVD":
+            return f"Rating: {getattr(item, 'rating', '')} • {getattr(item, 'duration_minutes', 0)} min"
+        return ""

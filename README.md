@@ -7,6 +7,13 @@ Pocket Library is a lightweight desktop app for managing a personal collection o
 - Graceful exception handling for invalid actions (missing items, duplicate checkouts, etc.)
 - A Tkinter GUI for adding, searching, checking out, and returning items
 
+### Item management model
+
+- `Item` parent class encapsulates `id`, `title`, `is_checked_out`, and `due_date`, plus shared behaviours such as `__str__`, `check_out()`, and `return_item()`.
+- `Book(Item)` enriches the base class with `author` and `pages`.
+- `DVD(Item)` adds `duration_minutes` and `rating`.
+- Unique IDs are generated via a class-level counter and class method so new objects always get sequential identifiers that also persist when saved to disk.
+
 ## Requirements
 
 - Python 3.10+

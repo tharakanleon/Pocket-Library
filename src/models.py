@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Dict, Type
-from uuid import uuid4
+from typing import Any, ClassVar, Dict, Type
 
 
 class ItemError(Exception):
@@ -20,31 +19,50 @@ class ItemNotCheckedOut(ItemError):
     """Raised when attempting to return an item that is not checked out."""
 
 
-@dataclass
-class LibraryItem:
-    """Base class for media items."""
+@dataclass(kw_only=True)
+class Item:
+    """Parent class shared by all library items."""
 
     title: str
-    creator: str
     year: int
-    item_id: str = field(default_factory=lambda: str(uuid4()))
-    checked_out_by: str | None = None
+    is_checked_out: bool = False
     due_date: str | None = None
-    media_type: str = field(init=False, default="Item")
+    borrower: str | None = None
+    id: str | None = None
+    kind: str = field(init=False, default="Item")
 
-    def checkout(self, borrower: str, loan_days: int = 14) -> None:
+    _id_sequence: ClassVar[int] = 1
+
+    def __post_init__(self) -> None:
+        if self.id is None:
+            self.id = self._generate_id()
+
+    def __str__(self) -> str:
+        status = "Checked out" if self.is_checked_out else "Available"
+        return f"[{self.kind}] {self.title} ({status})"
+
+    @classmethod
+    def _generate_id(cls) -> str:
+        """Create a unique, human-friendly identifier."""
+        value = Item._id_sequence
+        Item._id_sequence += 1
+        return f"ITEM-{value:05d}"
+
+    def check_out(self, borrower: str, loan_days: int = 14) -> None:
         """Mark the item as checked out."""
-        if self.checked_out_by:
+        if self.is_checked_out:
             raise ItemAlreadyCheckedOut(f"{self.title} is already checked out.")
-        self.checked_out_by = borrower
+        self.is_checked_out = True
+        self.borrower = borrower
         due = datetime.now() + timedelta(days=loan_days)
         self.due_date = due.strftime("%Y-%m-%d")
 
     def return_item(self) -> None:
         """Return the item to the catalog."""
-        if not self.checked_out_by:
+        if not self.is_checked_out:
             raise ItemNotCheckedOut(f"{self.title} is not currently checked out.")
-        self.checked_out_by = None
+        self.is_checked_out = False
+        self.borrower = None
         self.due_date = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -54,33 +72,47 @@ class LibraryItem:
         return data
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "LibraryItem":
+    def from_dict(cls, data: Dict[str, Any]) -> "Item":
         """Rehydrate an item from stored data."""
         data = dict(data)  # shallow copy
-        class_name = data.pop("class", "LibraryItem")
-        data.pop("media_type", None)
-        concrete_cls = CLASS_REGISTRY.get(class_name, LibraryItem)
-        return concrete_cls(**data)
+        class_name = data.pop("class", "Item")
+        data.pop("kind", None)
+        concrete_cls = CLASS_REGISTRY.get(class_name, Item)
+        item = concrete_cls(**data)
+        Item._sync_sequence(item.id)
+        return item
+
+    @classmethod
+    def _sync_sequence(cls, identifier: str | None) -> None:
+        if not identifier:
+            return
+        try:
+            value = int(identifier.split("-")[-1])
+        except (ValueError, AttributeError):
+            return
+        Item._id_sequence = max(Item._id_sequence, value + 1)
 
 
-@dataclass
-class Book(LibraryItem):
+@dataclass(kw_only=True)
+class Book(Item):
     """Represents a book."""
 
-    pages: int = 0
-    media_type: str = field(init=False, default="Book")
+    author: str
+    pages: int
+    kind: str = field(init=False, default="Book")
 
 
-@dataclass
-class DVD(LibraryItem):
+@dataclass(kw_only=True)
+class DVD(Item):
     """Represents a DVD."""
 
-    duration_minutes: int = 0
-    media_type: str = field(init=False, default="DVD")
+    duration_minutes: int
+    rating: str
+    kind: str = field(init=False, default="DVD")
 
 
-CLASS_REGISTRY: Dict[str, Type[LibraryItem]] = {
-    "LibraryItem": LibraryItem,
+CLASS_REGISTRY: Dict[str, Type[Item]] = {
+    "Item": Item,
     "Book": Book,
     "DVD": DVD,
 }

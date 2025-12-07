@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Iterable, List
 
-from .models import LibraryItem
+from .models import Item
 
 
 class StorageError(RuntimeError):
@@ -20,7 +20,7 @@ class StorageManager:
         self.filepath = Path(filepath)
         self.filepath.parent.mkdir(parents=True, exist_ok=True)
 
-    def load_items(self) -> List[LibraryItem]:
+    def load_items(self) -> List[Item]:
         """Load library items from disk."""
         if not self.filepath.exists():
             return []
@@ -31,9 +31,9 @@ class StorageManager:
             raise StorageError("Storage file is corrupted.") from exc
         except OSError as exc:
             raise StorageError("Unable to open storage file.") from exc
-        return [LibraryItem.from_dict(item) for item in raw_items]
+        return [Item.from_dict(item) for item in raw_items]
 
-    def save_items(self, items: Iterable[LibraryItem]) -> None:
+    def save_items(self, items: Iterable[Item]) -> None:
         """Persist library items to disk."""
         serialised = [item.to_dict() for item in items]
         try:
