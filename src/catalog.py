@@ -67,6 +67,10 @@ class LibraryCatalog:
         item.return_item()
         self._persist()
 
+    def save(self) -> None:
+        """Persist current state to storage."""
+        self._persist()
+
     def _require_item(self, item_id: str) -> Item:
         try:
             return self._items[item_id]

@@ -19,10 +19,12 @@ class StorageManager:
     def __init__(self, filepath: str | Path) -> None:
         self.filepath = Path(filepath)
         self.filepath.parent.mkdir(parents=True, exist_ok=True)
+        self._ensure_file()
 
     def load_items(self) -> List[Item]:
         """Load library items from disk."""
         if not self.filepath.exists():
+            self._write_empty()
             return []
         try:
             with self.filepath.open("r", encoding="utf-8") as handle:
@@ -41,3 +43,18 @@ class StorageManager:
                 json.dump(serialised, handle, indent=2)
         except OSError as exc:
             raise StorageError("Unable to write storage file.") from exc
+
+    def reset(self) -> None:
+        """Reset the storage file to a pristine state."""
+        self._write_empty()
+
+    def _ensure_file(self) -> None:
+        if not self.filepath.exists():
+            self._write_empty()
+
+    def _write_empty(self) -> None:
+        try:
+            with self.filepath.open("w", encoding="utf-8") as handle:
+                json.dump([], handle)
+        except OSError as exc:
+            raise StorageError("Unable to initialise storage file.") from exc

@@ -18,6 +18,7 @@ class LibraryAppGUI(tk.Tk):
         self.title("Pocket Library")
         self.geometry("960x600")
         self.resizable(True, True)
+        self.protocol("WM_DELETE_WINDOW", self._handle_exit)
         self._build_widgets()
         self._refresh_list()
 
@@ -66,6 +67,9 @@ class LibraryAppGUI(tk.Tk):
         )
         ttk.Button(action_frame, text="Return", command=self._return_selected).pack(
             side="left", padx=5
+        )
+        ttk.Button(action_frame, text="Save Now", command=self._save_catalog).pack(
+            side="right"
         )
 
         # Add item form
@@ -236,6 +240,14 @@ class LibraryAppGUI(tk.Tk):
         self.pages_var.set("")
         self.duration_var.set("")
         self.rating_var.set("")
+
+    def _save_catalog(self) -> None:
+        self.catalog.save()
+        messagebox.showinfo("Pocket Library", "Library saved to disk.")
+
+    def _handle_exit(self) -> None:
+        self.catalog.save()
+        self.destroy()
 
     def _details_for(self, item) -> str:
         if item.kind == "Book":
