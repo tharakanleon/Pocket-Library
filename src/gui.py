@@ -16,16 +16,62 @@ class LibraryAppGUI(tk.Tk):
         super().__init__()
         self.catalog = catalog
         self.title("Pocket Library")
-        self.geometry("960x600")
+        self.geometry("1000x640")
         self.resizable(True, True)
+        self.configure(bg="#f5f6fa")
         self.protocol("WM_DELETE_WINDOW", self._handle_exit)
+        self._configure_style()
         self._build_widgets()
         self._refresh_list()
 
+    def _configure_style(self) -> None:
+        style = ttk.Style(self)
+        available = style.theme_names()
+        theme = "clam" if "clam" in available else available[0]
+        style.theme_use(theme)
+
+        style.configure(
+            "Card.TFrame",
+            background="#ffffff",
+            borderwidth=1,
+            relief="solid",
+        )
+        style.configure("Title.TLabel", font=("Segoe UI", 20, "bold"), background="#f5f6fa")
+        style.configure(
+            "Subtitle.TLabel",
+            font=("Segoe UI", 11),
+            foreground="#6b6f76",
+            background="#f5f6fa",
+        )
+        style.configure(
+            "Status.TLabel",
+            font=("Segoe UI", 10),
+            background="#eef1f5",
+            padding=6,
+        )
+        style.configure(
+            "Treeview",
+            rowheight=28,
+            font=("Segoe UI", 10),
+        )
+        style.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"))
+
     def _build_widgets(self) -> None:
+        container = ttk.Frame(self, padding=15, style="Card.TFrame")
+        container.pack(fill="both", expand=True, padx=20, pady=20)
+
+        header = ttk.Frame(container, padding=(0, 0, 0, 10), style="Card.TFrame")
+        header.pack(fill="x")
+        ttk.Label(header, text="Pocket Library", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(
+            header,
+            text="Add, search, and manage your books & DVDs with a single click.",
+            style="Subtitle.TLabel",
+        ).pack(anchor="w", pady=(4, 0))
+
         # Search bar
-        search_frame = ttk.Frame(self)
-        search_frame.pack(fill="x", padx=10, pady=5)
+        search_frame = ttk.Frame(container, padding=(0, 10, 0, 10))
+        search_frame.pack(fill="x")
 
         ttk.Label(search_frame, text="Search Title/Author/Rating:").pack(side="left")
         self.search_var = tk.StringVar()
@@ -36,8 +82,8 @@ class LibraryAppGUI(tk.Tk):
         ttk.Button(search_frame, text="Clear", command=self._clear_search).pack(side="left", padx=5)
 
         # Treeview
-        tree_frame = ttk.Frame(self)
-        tree_frame.pack(fill="both", expand=True, padx=10, pady=(0, 5))
+        tree_frame = ttk.Frame(container, style="Card.TFrame")
+        tree_frame.pack(fill="both", expand=True)
 
         columns = ("title", "media", "details", "year", "status")
         self.tree = ttk.Treeview(tree_frame, columns=columns, show="headings")
@@ -60,8 +106,8 @@ class LibraryAppGUI(tk.Tk):
         tree_frame.rowconfigure(0, weight=1)
 
         # Action buttons
-        action_frame = ttk.Frame(self)
-        action_frame.pack(fill="x", padx=10, pady=5)
+        action_frame = ttk.Frame(container, padding=(0, 10, 0, 0))
+        action_frame.pack(fill="x")
         ttk.Button(action_frame, text="Check Out", command=self._checkout_selected).pack(
             side="left"
         )
@@ -71,10 +117,13 @@ class LibraryAppGUI(tk.Tk):
         ttk.Button(action_frame, text="Save Now", command=self._save_catalog).pack(
             side="right"
         )
+        ttk.Button(action_frame, text="Save Now", command=self._save_catalog).pack(
+            side="right"
+        )
 
         # Add item form
-        form_frame = ttk.LabelFrame(self, text="Add New Item")
-        form_frame.pack(fill="x", padx=10, pady=10)
+        form_frame = ttk.LabelFrame(container, text="Add New Item")
+        form_frame.pack(fill="x", pady=15)
 
         self.media_type_var = tk.StringVar(value="Book")
         ttk.Label(form_frame, text="Type").grid(row=0, column=0, sticky="w")
@@ -128,6 +177,15 @@ class LibraryAppGUI(tk.Tk):
 
         form_frame.columnconfigure(1, weight=1)
 
+        self.status_var = tk.StringVar(value="Welcome! Start by adding your first item.")
+        status_bar = ttk.Label(
+            container,
+            textvariable=self.status_var,
+            style="Status.TLabel",
+            anchor="w",
+        )
+        status_bar.pack(fill="x", pady=(10, 0))
+
     def _clear_search(self) -> None:
         self.search_var.set("")
         self._refresh_list()
@@ -136,7 +194,8 @@ class LibraryAppGUI(tk.Tk):
         for row in self.tree.get_children():
             self.tree.delete(row)
         query = self.search_var.get()
-        for item in self.catalog.search(query):
+        items = self.catalog.search(query)
+        for index, item in enumerate(items):
             details = self._details_for(item)
             status = (
                 f"Out to {item.borrower} (due {item.due_date})"
@@ -148,7 +207,11 @@ class LibraryAppGUI(tk.Tk):
                 "end",
                 iid=item.id,
                 values=(item.title, item.kind, details, item.year, status),
+                tags=("evenrow" if index % 2 == 0 else "oddrow",),
             )
+        self.tree.tag_configure("evenrow", background="#fbfcfe")
+        self.tree.tag_configure("oddrow", background="#eef1f5")
+        self._update_status(len(items))
 
     def _selected_item_id(self) -> str | None:
         selection = self.tree.selection()
@@ -232,6 +295,7 @@ class LibraryAppGUI(tk.Tk):
 
         self._clear_form()
         self._refresh_list()
+        self.status_var.set(f"Added new {media_type.lower()} titled “{title}”.")
 
     def _clear_form(self) -> None:
         self.title_var.set("")
@@ -244,6 +308,7 @@ class LibraryAppGUI(tk.Tk):
     def _save_catalog(self) -> None:
         self.catalog.save()
         messagebox.showinfo("Pocket Library", "Library saved to disk.")
+        self.status_var.set("All changes saved.")
 
     def _handle_exit(self) -> None:
         self.catalog.save()
@@ -255,3 +320,7 @@ class LibraryAppGUI(tk.Tk):
         if item.kind == "DVD":
             return f"Rating: {getattr(item, 'rating', '')} • {getattr(item, 'duration_minutes', 0)} min"
         return ""
+
+    def _update_status(self, count: int) -> None:
+        label = "items" if count != 1 else "item"
+        self.status_var.set(f"Showing {count} {label} matching your filter.")
